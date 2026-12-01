@@ -102,8 +102,20 @@ The app is deployed on Render using the included `Dockerfile`. The `prod` profil
 | `SUPABASE_URL` | Supabase project URL |
 | `SUPABASE_KEY` | Supabase secret key |
 | `SUPABASE_BUCKET` | Storage bucket name (default `files`) |
+| `ADMIN_USERNAME` | Username for the `/admin` sign-in |
+| `ADMIN_PASSWORD_HASH` | Salted PBKDF2 password hash for the admin account |
 
 Every push to the `main` branch triggers a new deployment on Render.
+
+## Admin dashboard
+
+Open `/admin` to sign in. The dashboard shows the uploaded files, their size and type, the time until expiry, and the download count. Open **History** to see when downloads were requested and the anonymous browser ID used for each request. Counts from before tracking was added are preserved. Browsers can reset their ID by clearing cookies. Deleting a file removes its share link, stored content, and download history.
+
+Set `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH` in the Render service environment or in your local shell before starting the app. For local development you can also put these properties in the Git-ignored `config/application-default.properties` file. Sign-in is disabled when either value is missing. To generate the hash, run the following in a terminal with Python 3 and enter the admin password when prompted. Copy the output into `ADMIN_PASSWORD_HASH`.
+
+```sh
+python -c "import getpass, hashlib, secrets; password = getpass.getpass('Admin password: '); salt = secrets.token_bytes(16); print((salt + hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, 600000)).hex())"
+```
 
 ## Team
 

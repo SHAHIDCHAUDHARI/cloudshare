@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin dashboard | CloudShare</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/common.js" defer></script>
+  <script src="/admin.js" defer></script>
+</head>
+<body class="admin">
+  <header class="admin-nav">
+    <a class="brand" href="/">CloudShare</a>
+    <form id="logoutForm" action="/admin/logout" method="post">
+      <input id="csrfField" type="hidden">
+      <button id="signOut" class="admin-button" type="submit" disabled>Sign out</button>
+    </form>
+  </header>
+  <main class="admin-main">
+    <div class="admin-heading">
+      <div><h1>Uploaded files</h1><p id="fileCount" aria-live="polite"></p></div>
+      <button id="refreshFiles" class="admin-button" type="button" disabled>Refresh</button>
+    </div>
+    <p id="adminStatus" role="status" hidden></p>
+    <section class="admin-panel" aria-label="File inventory">
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Uploaded files table">
+        <table>
+          <thead><tr><th>File</th><th>Size</th><th>Uploaded</th><th>Time remaining</th><th>Downloads</th><th>Actions</th></tr></thead>
+          <tbody id="filesBody"></tbody>
+        </table>
+      </div>
+      <p id="filesEmpty" class="admin-empty" hidden>No uploaded files.</p>
+      <nav class="admin-pagination" id="filePages" aria-label="File pages" hidden>
+        <button id="filePrev" class="admin-button" type="button">Previous</button>
+        <span id="filePage"></span>
+        <button id="fileNext" class="admin-button" type="button">Next</button>
+      </nav>
+    </section>
+  </main>
+
+  <dialog id="historyDialog" aria-labelledby="historyTitle">
+    <div class="dialog-heading">
+      <h2 id="historyTitle">Download history</h2>
+      <form method="dialog"><button class="admin-button" type="submit">Close</button></form>
+    </div>
+    <p id="historyName" class="history-name"></p>
+    <p class="admin-muted">Browser IDs are anonymous. Downloads made before tracking started are included in the total only.</p>
+    <p id="historyStatus" role="status"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Download history table">
+      <table>
+        <thead><tr><th>Browser ID</th><th>Download time</th></tr></thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+    </div>
+    <nav class="admin-pagination" id="historyPages" aria-label="Download history pages" hidden>
+      <button id="historyPrev" class="admin-button" type="button">Previous</button>
+      <span id="historyPage"></span>
+      <button id="historyNext" class="admin-button" type="button">Next</button>
+    </nav>
+  </dialog>
+</body>
+</html>

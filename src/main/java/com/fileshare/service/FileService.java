@@ -6,33 +6,33 @@ import com.fileshare.exception.ShareNotFoundException;
 import com.fileshare.model.SharedFile;
 import com.fileshare.repository.SharedFileRepository;
 import com.fileshare.storage.StorageService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.Scheduled;
+import com.fileshare.repository.DownloadEventRepository;
+import com.fileshare.model.DownloadEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
 
 @Service
 public class FileService {
 
-    private static final Logger log = LoggerFactory.getLogger(FileService.class);
     private static final String ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int TOKEN_LENGTH = 8;
     private static final int MAX_EXPIRY_HOURS = 168; // 7 days
 
     private final SharedFileRepository repository;
+    private final DownloadEventRepository downloads;
     private final StorageService storage;
     private final SecureRandom random = new SecureRandom();
 
-    public FileService(SharedFileRepository repository, StorageService storage) {
+    public FileService(SharedFileRepository repository, DownloadEventRepository downloads, StorageService storage) {
         this.repository = repository;
+        this.downloads = downloads;
         this.storage = storage;
     }
 
@@ -62,36 +62,36 @@ public class FileService {
     /** Returns the file details if the link exists and has not expired. */
     public SharedFile getActive(String token) {
         SharedFile sf = repository.findByToken(token).orElseThrow(() -> new ShareNotFoundException(token));
+        return requireActive(sf);
+    }
+
+    private SharedFile requireActive(SharedFile sf) {
         if (sf.isExpired()) {
             throw new ShareExpiredException();
         }
         return sf;
     }
 
-    /** Counts the download and returns the file bytes. */
-    @Transactional
-    public byte[] download(SharedFile sf) throws IOException {
+    public record Download(SharedFile file, byte[] data) {}
+
+    /** Records a download once the file bytes are available. */
+    @Transactional(rollbackFor = IOException.class)
+    public Download download(String token, UUID visitorId) throws IOException {
+        SharedFile sf = requireActive(repository.findByTokenForUpdate(token)
+                .orElseThrow(() -> new ShareNotFoundException(token)));
         byte[] data = storage.load(sf.getStorageKey());
         sf.setDownloadCount(sf.getDownloadCount() + 1);
-        repository.save(sf);
-        return data;
+        downloads.save(new DownloadEvent(sf, visitorId, Instant.now()));
+        return new Download(sf, data);
     }
 
-    /** Runs every hour and removes expired files from storage and database. */
-    @Scheduled(fixedRate = 3_600_000, initialDelay = 60_000)
-    public void deleteExpiredFiles() {
-        List<SharedFile> expired = repository.findByExpiresAtBefore(LocalDateTime.now());
-        for (SharedFile sf : expired) {
-            try {
-                storage.delete(sf.getStorageKey());
-                repository.delete(sf);
-            } catch (IOException e) {
-                log.warn("Could not delete {}: {}", sf.getToken(), e.getMessage());
-            }
-        }
-        if (!expired.isEmpty()) {
-            log.info("Cleanup removed {} expired file(s)", expired.size());
-        }
+    @Transactional(rollbackFor = IOException.class)
+    public void remove(String token) throws IOException {
+        SharedFile sf = repository.findByTokenForUpdate(token).orElse(null);
+        if (sf == null) return;
+        storage.delete(sf.getStorageKey());
+        downloads.deleteForFile(sf.getId());
+        repository.delete(sf);
     }
 
     private String generateToken() {

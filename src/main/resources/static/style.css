@@ -203,3 +203,4 @@ footer { width: 100%; max-width: 1180px; margin: auto auto 0; padding: 24px; bor
   .qr-side { width: 100%; }
   .trust { gap: 20px; }
 }
+.privacy-note { margin: 12px 0 0; color: #a1a1aa; font-size: 12px; text-align: center; }

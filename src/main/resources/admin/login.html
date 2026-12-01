@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin sign-in | CloudShare</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/common.js" defer></script>
+  <script src="/admin.js" defer></script>
+</head>
+<body class="admin">
+  <header class="admin-nav"><a class="brand" href="/">CloudShare</a></header>
+  <main class="admin-login">
+    <h1>Admin sign-in</h1>
+    <form id="loginForm" action="/admin/login" method="post">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" maxlength="128" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+      <input id="csrfField" type="hidden">
+      <p id="adminStatus" class="admin-error" role="alert" hidden></p>
+      <button id="signIn" class="admin-button primary" type="submit" disabled>Sign in</button>
+    </form>
+  </main>
+</body>
+</html>

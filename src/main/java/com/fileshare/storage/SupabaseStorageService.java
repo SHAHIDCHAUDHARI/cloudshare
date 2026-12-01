@@ -49,7 +49,11 @@ public class SupabaseStorageService implements StorageService {
 
     @Override
     public void delete(String key) throws IOException {
-        send(base(key).DELETE().build(), HttpResponse.BodyHandlers.discarding());
+        HttpResponse<Void> response = send(base(key).DELETE().build(), HttpResponse.BodyHandlers.discarding());
+        int status = response.statusCode();
+        if (status != 404 && (status < 200 || status >= 300)) {
+            throw new IOException("Supabase deletion failed: " + status);
+        }
     }
 
     private HttpRequest.Builder base(String key) {

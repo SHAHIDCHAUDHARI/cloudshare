@@ -2,9 +2,12 @@ package com.fileshare.controller;
 
 import com.fileshare.model.SharedFile;
 import com.fileshare.service.FileService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -13,17 +16,23 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
 public class FileController {
+    private static final String VISITOR_COOKIE = "cloudshare_visitor";
 
     private final FileService fileService;
+    private final boolean secureCookies;
 
-    public FileController(FileService fileService) {
+    public FileController(FileService fileService,
+                          @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies) {
         this.fileService = fileService;
+        this.secureCookies = secureCookies;
     }
 
     // Instant is sent as UTC with a trailing "Z", so every browser converts it to its own local time correctly
@@ -51,16 +60,42 @@ public class FileController {
     }
 
     @GetMapping("/files/{token}/download")
-    public ResponseEntity<byte[]> download(@PathVariable String token) throws IOException {
-        SharedFile sf = fileService.getActive(token);
-        byte[] data = fileService.download(sf);
+    public ResponseEntity<byte[]> download(@PathVariable String token,
+                                           @CookieValue(name = VISITOR_COOKIE, required = false) String visitor,
+                                           HttpServletRequest request) throws IOException {
+        if ("HEAD".equals(request.getMethod())) {
+            SharedFile sf = fileService.getActive(token);
+            return downloadHeaders(sf).build();
+        }
 
+        UUID visitorId = visitorId(visitor);
+        FileService.Download download = fileService.download(token, visitorId);
+        ResponseCookie cookie = ResponseCookie.from(VISITOR_COOKIE, visitorId.toString())
+                .path("/api/files").maxAge(Duration.ofDays(7)).sameSite("Lax")
+                .httpOnly(true).secure(secureCookies || request.isSecure()).build();
+        return downloadHeaders(download.file())
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(download.data());
+    }
+
+    private ResponseEntity.BodyBuilder downloadHeaders(SharedFile sf) {
         ContentDisposition cd = ContentDisposition.attachment()
                 .filename(sf.getOriginalName(), StandardCharsets.UTF_8).build();
         return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .header(HttpHeaders.CONTENT_DISPOSITION, cd.toString())
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                .contentLength(data.length)
-                .body(data);
+                .contentLength(sf.getFileSize());
+    }
+
+    private UUID visitorId(String visitor) {
+        if (visitor != null && visitor.length() == 36) {
+            try {
+                return UUID.fromString(visitor);
+            } catch (IllegalArgumentException ignored) {
+                // Replace invalid browser cookies with a new identifier.
+            }
+        }
+        return UUID.randomUUID();
     }
 }
