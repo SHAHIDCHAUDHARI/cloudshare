@@ -8,7 +8,7 @@ A cloud-based file sharing website built with Java Spring Boot. Upload any file,
 
 ## Features
 
-- Upload any file type (images, PDFs, videos, documents, archives) up to 10 MB
+- Upload any file type (images, PDFs, videos, documents, archives) up to 50 MB
 - Unique 8-character share link for every upload
 - Expiry options: 1 hour, 1 day, 3 days or 7 days
 - QR code for each link, with download and share options

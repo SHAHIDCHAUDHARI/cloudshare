@@ -1,7 +1,8 @@
 const fileInput = $('fileInput');
 const dropZone = $('dropZone');
 const uploadBtn = $('uploadBtn');
-const MAX = 10 * 1024 * 1024;
+const MAX_MB = 50;
+const MAX = MAX_MB * 1024 * 1024;
 let expiryHours = 24;
 let current = null;      // last upload response
 let timer = null;
@@ -12,10 +13,10 @@ function showFile() {
   if (!f) return;
   setTypeBadge($('ftype'), f.name);
   $('fname').textContent = f.name;
-  $('fsize').textContent = formatSize(f.size) + (f.size > MAX ? ' · too large (max 10 MB)' : '');
+  $('fsize').textContent = formatSize(f.size) + (f.size > MAX ? ` · too large (max ${MAX_MB} MB)` : '');
   dropZone.hidden = true;
   $('fileRow').hidden = false;
-  if (f.size > MAX) toast('File is larger than 10 MB', true);
+  if (f.size > MAX) toast(`File is larger than ${MAX_MB} MB`, true);
 }
 function clearFile() {
   fileInput.value = '';
@@ -43,7 +44,7 @@ $('expirySeg').addEventListener('click', e => {
 uploadBtn.addEventListener('click', () => {
   const f = fileInput.files[0];
   if (!f) return toast('Choose a file first', true);
-  if (f.size > MAX) return toast('Maximum size is 10 MB', true);
+  if (f.size > MAX) return toast(`Maximum size is ${MAX_MB} MB`, true);
 
   const form = new FormData();
   form.append('file', f);
