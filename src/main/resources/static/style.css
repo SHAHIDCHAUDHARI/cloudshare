@@ -204,3 +204,8 @@ footer { width: 100%; max-width: 1180px; margin: auto auto 0; padding: 24px; bor
   .trust { gap: 20px; }
 }
 .privacy-note { margin: 12px 0 0; color: #a1a1aa; font-size: 12px; text-align: center; }
+.file-preview { margin-top: 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--card-2); }
+.file-preview summary { padding: 12px; cursor: pointer; font-weight: 600; }
+.file-preview summary:hover { color: var(--accent-hi); }
+.file-preview img { display: block; width: 100%; height: auto; max-height: 560px; object-fit: contain; padding: 0 12px 12px; }
+.preview-status:not(:empty) { padding: 0 12px 12px; color: var(--dim); font-size: 13px; }

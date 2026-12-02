@@ -1,10 +1,12 @@
 package com.fileshare.controller;
 
 import com.fileshare.model.SharedFile;
+import com.fileshare.service.FilePreviewService;
 import com.fileshare.service.FileService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ContentDisposition;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
@@ -27,18 +29,21 @@ public class FileController {
     private static final String VISITOR_COOKIE = "cloudshare_visitor";
 
     private final FileService fileService;
+    private final FilePreviewService previews;
     private final boolean secureCookies;
 
-    public FileController(FileService fileService,
+    public FileController(FileService fileService, FilePreviewService previews,
                           @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies) {
         this.fileService = fileService;
+        this.previews = previews;
         this.secureCookies = secureCookies;
     }
 
     // Instant is sent as UTC with a trailing "Z", so every browser converts it to its own local time correctly
     public record UploadResponse(String token, String link, String fileName, long size, Instant expiresAt) {}
 
-    public record FileInfo(String fileName, long size, Instant uploadedAt, Instant expiresAt, int downloads) {}
+    public record FileInfo(String fileName, long size, Instant uploadedAt, Instant expiresAt, int downloads,
+                           String previewKind) {}
 
     private static Instant utc(LocalDateTime t) {
         return t.atZone(ZoneId.systemDefault()).toInstant();
@@ -56,7 +61,16 @@ public class FileController {
     @GetMapping("/files/{token}")
     public FileInfo info(@PathVariable String token) {
         SharedFile sf = fileService.getActive(token);
-        return new FileInfo(sf.getOriginalName(), sf.getFileSize(), utc(sf.getUploadedAt()), utc(sf.getExpiresAt()), sf.getDownloadCount());
+        return new FileInfo(sf.getOriginalName(), sf.getFileSize(), utc(sf.getUploadedAt()),
+                utc(sf.getExpiresAt()), sf.getDownloadCount(), FilePreviewService.kind(sf));
+    }
+
+    @GetMapping("/files/{token}/preview")
+    public ResponseEntity<byte[]> preview(@PathVariable String token) throws IOException {
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(previews.render(token));
     }
 
     @GetMapping("/files/{token}/download")

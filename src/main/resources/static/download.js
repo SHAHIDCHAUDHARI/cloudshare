@@ -14,12 +14,38 @@ function startCountdown(expires) {
     const left = expires - Date.now();
     if (left <= 0) {
       clearInterval(timer);
-      showError('This link has expired', 'The file has been removed from cloud storage. Ask the sender for a new link.');
+      $('previewImage').removeAttribute('src');
+      showError('This link has expired', 'Ask the sender for a new link.');
       return;
     }
     $('countdown').textContent = timeLeft(left);
   }
   tick();
+}
+
+function setupPreview(kind) {
+  if (!kind) return;
+  const details = $('filePreview');
+  const image = $('previewImage');
+  const status = $('previewStatus');
+  const pdf = kind === 'pdf';
+  $('previewLabel').textContent = pdf ? 'Preview first page' : 'Preview image';
+  image.alt = pdf ? 'First page of the PDF' : 'Preview of the shared image';
+  details.hidden = false;
+
+  image.addEventListener('load', () => {
+    status.textContent = '';
+    image.hidden = false;
+  });
+  image.addEventListener('error', () => {
+    image.removeAttribute('src');
+    status.textContent = 'Preview unavailable. You can still download the file.';
+  });
+  details.addEventListener('toggle', () => {
+    if (!details.open || image.hasAttribute('src')) return;
+    status.textContent = 'Loading preview…';
+    image.src = '/api/files/' + encodeURIComponent(token) + '/preview';
+  });
 }
 
 async function load() {
@@ -37,6 +63,7 @@ async function load() {
     $('fileSize').textContent = formatSize(data.size);
     $('uploaded').textContent = fmtDate(new Date(data.uploadedAt));
     $('downloads').textContent = data.downloads;
+    setupPreview(data.previewKind);
     $('downloadBtn').href = '/api/files/' + encodeURIComponent(token) + '/download';
     $('downloadBtn').addEventListener('click', () => {
       setTimeout(() => $('downloads').textContent = +$('downloads').textContent + 1, 800);

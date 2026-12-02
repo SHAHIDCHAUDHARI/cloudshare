@@ -1,14 +1,95 @@
 package com.fileshare.controller;
 
+import com.fileshare.exception.ShareExpiredException;
+import com.fileshare.exception.ShareNotFoundException;
+import com.fileshare.model.SharedFile;
+import com.fileshare.service.FileService;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
+import org.springframework.util.StreamUtils;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import org.springframework.web.util.HtmlUtils;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneOffset;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 @Controller
 public class PageController {
+    private static final String METADATA_SLOT = "<!-- SHARE_METADATA -->";
+    private static final DateTimeFormatter EXPIRY_FORMAT = DateTimeFormatter
+            .ofPattern("d MMM uuuu, HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
 
-    /** Short link /f/abc123 shows the download page; the page then asks the API for the details. */
+    private final FileService files;
+    private final String downloadPage;
+
+    public PageController(FileService files) throws IOException {
+        this.files = files;
+        try (var stream = new ClassPathResource("static/download.html").getInputStream()) {
+            downloadPage = StreamUtils.copyToString(stream, StandardCharsets.UTF_8);
+        }
+    }
+
     @GetMapping("/f/{token}")
-    public String downloadPage() {
-        return "forward:/download.html";
+    public ResponseEntity<String> downloadPage(@PathVariable String token) {
+        try {
+            SharedFile file = files.getActive(token);
+            return page(HttpStatus.OK, shareMetadata(file));
+        } catch (ShareNotFoundException ignored) {
+            return page(HttpStatus.NOT_FOUND, "");
+        } catch (ShareExpiredException ignored) {
+            return page(HttpStatus.GONE, "");
+        }
+    }
+
+    private ResponseEntity<String> page(HttpStatus status, String metadata) {
+        return ResponseEntity.status(status)
+                .contentType(new MediaType("text", "html", StandardCharsets.UTF_8))
+                .cacheControl(CacheControl.noStore())
+                .header("Referrer-Policy", "no-referrer")
+                .body(downloadPage.replace(METADATA_SLOT, metadata));
+    }
+
+    private String shareMetadata(SharedFile file) {
+        String title = file.getOriginalName();
+        String type = title.substring(title.lastIndexOf('.') + 1);
+        if (!title.contains(".") || !type.matches("[A-Za-z0-9]{1,12}")) type = "File";
+        else type = type.toUpperCase(Locale.ROOT);
+        String description = type + " · " + displaySize(file.getFileSize())
+                + " · Expires " + EXPIRY_FORMAT.format(file.getExpiresAt().atZone(ZoneId.systemDefault()));
+        var context = ServletUriComponentsBuilder.fromCurrentContextPath();
+        String url = context.cloneBuilder().pathSegment("f", file.getToken()).build().toUriString();
+        String image = context.pathSegment("cloudshare-share-card.jpg").build().toUriString();
+        return """
+                <meta property="og:type" content="website">
+                <meta property="og:site_name" content="CloudShare">
+                <meta property="og:title" content="%s">
+                <meta property="og:description" content="%s">
+                <meta property="og:url" content="%s">
+                <meta property="og:image" content="%s">
+                <meta property="og:image:type" content="image/jpeg">
+                <meta property="og:image:width" content="1200">
+                <meta property="og:image:height" content="630">
+                <meta property="og:image:alt" content="CloudShare file sharing">
+                """.formatted(escape(title), escape(description), escape(url), escape(image));
+    }
+
+    private static String escape(String value) {
+        return HtmlUtils.htmlEscape(value, StandardCharsets.UTF_8.name());
+    }
+
+    private static String displaySize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024));
     }
 }
