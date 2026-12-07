@@ -3,7 +3,6 @@ package com.fileshare.controller;
 import com.fileshare.exception.ShareExpiredException;
 import com.fileshare.exception.ShareNotFoundException;
 import com.fileshare.model.SharedFile;
-import com.fileshare.service.FilePreviewService;
 import com.fileshare.service.FileService;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.CacheControl;
@@ -16,15 +15,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.web.util.HtmlUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
-import java.util.UUID;
 
 @Controller
 public class PageController {
@@ -33,18 +31,12 @@ public class PageController {
             .ofPattern("d MMM uuuu, HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
 
     private final FileService files;
-    private final FilePreviewService previews;
     private final String downloadPage;
-    private final byte[] brandedCard;
 
-    public PageController(FileService files, FilePreviewService previews) throws IOException {
+    public PageController(FileService files) throws IOException {
         this.files = files;
-        this.previews = previews;
         try (var stream = new ClassPathResource("static/download.html").getInputStream()) {
             downloadPage = StreamUtils.copyToString(stream, StandardCharsets.UTF_8);
-        }
-        try (var stream = new ClassPathResource("static/cloudshare-share-card.jpg").getInputStream()) {
-            brandedCard = stream.readAllBytes();
         }
     }
 
@@ -61,23 +53,12 @@ public class PageController {
     }
 
     @GetMapping("/f/{token}/card/{version}.jpg")
-    public ResponseEntity<byte[]> pdfCard(@PathVariable String token, @PathVariable String version) throws IOException {
-        SharedFile file = files.getActive(token);
-        if (!version.equals(cardVersion(file)) || !"pdf".equals(FilePreviewService.kind(file))) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        byte[] image;
-        try {
-            image = previews.renderPdfCard(file);
-        } catch (ResponseStatusException e) {
-            if (e.getStatusCode() != HttpStatus.UNPROCESSABLE_ENTITY
-                    && e.getStatusCode() != HttpStatus.SERVICE_UNAVAILABLE) throw e;
-            image = brandedCard;
-        }
-        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG)
+    public ResponseEntity<Void> redirectOldCard(@PathVariable String token) {
+        files.getActive(token);
+        return ResponseEntity.status(HttpStatus.FOUND)
                 .cacheControl(CacheControl.noStore())
-                .header("X-Robots-Tag", "noindex")
-                .body(image);
+                .location(URI.create(brandedImageUrl()))
+                .build();
     }
 
     private ResponseEntity<String> page(HttpStatus status, String metadata) {
@@ -95,13 +76,8 @@ public class PageController {
         else type = type.toUpperCase(Locale.ROOT);
         String description = type + " · " + displaySize(file.getFileSize())
                 + " · Expires " + EXPIRY_FORMAT.format(file.getExpiresAt().atZone(ZoneId.systemDefault()));
-        var context = ServletUriComponentsBuilder.fromCurrentContextPath();
-        String url = context.cloneBuilder().pathSegment("f", file.getToken()).build().toUriString();
-        boolean pdf = "pdf".equals(FilePreviewService.kind(file));
-        String image = pdf
-                ? context.pathSegment("f", file.getToken(), "card", cardVersion(file) + ".jpg").build().toUriString()
-                : context.pathSegment("cloudshare-share-card.jpg").build().toUriString();
-        String imageAlt = pdf ? "CloudShare PDF first-page preview" : "CloudShare file sharing";
+        String url = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .pathSegment("f", file.getToken()).build().toUriString();
         return """
                 <meta property="og:type" content="website">
                 <meta property="og:site_name" content="CloudShare">
@@ -112,12 +88,13 @@ public class PageController {
                 <meta property="og:image:type" content="image/jpeg">
                 <meta property="og:image:width" content="1200">
                 <meta property="og:image:height" content="630">
-                <meta property="og:image:alt" content="%s">
-                """.formatted(escape(title), escape(description), escape(url), escape(image), imageAlt);
+                <meta property="og:image:alt" content="CloudShare — A file was shared with you">
+                """.formatted(escape(title), escape(description), escape(url), escape(brandedImageUrl()));
     }
 
-    private static String cardVersion(SharedFile file) {
-        return UUID.nameUUIDFromBytes(file.getStorageKey().getBytes(StandardCharsets.UTF_8)).toString();
+    private static String brandedImageUrl() {
+        return ServletUriComponentsBuilder.fromCurrentContextPath()
+                .pathSegment("cloudshare-share-card.jpg").queryParam("v", "2").build().toUriString();
     }
 
     private static String escape(String value) {
