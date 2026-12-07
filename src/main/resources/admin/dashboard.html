@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Admin dashboard | CloudShare</title>
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/admin.css?v=2">
   <script src="/common.js" defer></script>
-  <script src="/admin.js" defer></script>
+  <script src="/admin.js?v=2" defer></script>
 </head>
 <body class="admin">
   <header class="admin-nav">
@@ -58,6 +58,21 @@
       <span id="historyPage"></span>
       <button id="historyNext" class="admin-button" type="button">Next</button>
     </nav>
+  </dialog>
+
+  <dialog id="editDialog" aria-labelledby="editTitle">
+    <h2 id="editTitle">Replace shared file</h2>
+    <p id="editName" class="history-name"></p>
+    <p class="admin-muted">Anyone with the existing link will get the replacement. The expiry and download history stay the same.</p>
+    <form id="editForm" method="post" enctype="multipart/form-data">
+      <label for="editFile">New file (up to 50 MB)</label>
+      <input id="editFile" name="file" type="file" required>
+      <p id="editStatus" role="status" hidden></p>
+      <div class="admin-dialog-actions">
+        <button id="cancelEdit" class="admin-button" type="button">Cancel</button>
+        <button id="submitEdit" class="admin-button primary" type="submit">Replace file</button>
+      </div>
+    </form>
   </dialog>
 </body>
 </html>

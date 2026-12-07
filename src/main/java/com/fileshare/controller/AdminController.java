@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -72,6 +73,12 @@ public class AdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String token) throws IOException {
         fileService.remove(token);
+    }
+
+    @PostMapping(value = "/files/{token}/replace", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void replace(@PathVariable String token, @RequestParam("file") MultipartFile file) throws IOException {
+        fileService.replace(token, file);
     }
 
     private static <T> Listing<T> listing(Page<T> page) {

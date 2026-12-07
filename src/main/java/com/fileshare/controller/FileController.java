@@ -59,10 +59,11 @@ public class FileController {
     }
 
     @GetMapping("/files/{token}")
-    public FileInfo info(@PathVariable String token) {
+    public ResponseEntity<FileInfo> info(@PathVariable String token) {
         SharedFile sf = fileService.getActive(token);
-        return new FileInfo(sf.getOriginalName(), sf.getFileSize(), utc(sf.getUploadedAt()),
-                utc(sf.getExpiresAt()), sf.getDownloadCount(), FilePreviewService.kind(sf));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                new FileInfo(sf.getOriginalName(), sf.getFileSize(), utc(sf.getUploadedAt()),
+                        utc(sf.getExpiresAt()), sf.getDownloadCount(), FilePreviewService.kind(sf)));
     }
 
     @GetMapping("/files/{token}/preview")

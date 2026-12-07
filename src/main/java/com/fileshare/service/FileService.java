@@ -8,8 +8,12 @@ import com.fileshare.repository.SharedFileRepository;
 import com.fileshare.storage.StorageService;
 import com.fileshare.repository.DownloadEventRepository;
 import com.fileshare.model.DownloadEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -21,6 +25,7 @@ import java.util.UUID;
 @Service
 public class FileService {
 
+    private static final Logger log = LoggerFactory.getLogger(FileService.class);
     private static final String ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int TOKEN_LENGTH = 8;
     private static final int MAX_EXPIRY_HOURS = 168; // 7 days
@@ -38,9 +43,7 @@ public class FileService {
 
     /** Saves the file bytes in storage and its details in the database. */
     public SharedFile upload(MultipartFile file, int expiryHours) throws IOException {
-        if (file == null || file.isEmpty()) {
-            throw new InvalidRequestException("Please choose a file to upload.");
-        }
+        validateFile(file);
         if (expiryHours < 1 || expiryHours > MAX_EXPIRY_HOURS) {
             throw new InvalidRequestException("Expiry must be between 1 hour and 7 days.");
         }
@@ -50,13 +53,51 @@ public class FileService {
 
         SharedFile sf = new SharedFile();
         sf.setToken(generateToken());
-        sf.setOriginalName(cleanName(file.getOriginalFilename()));
-        sf.setContentType(file.getContentType());
-        sf.setFileSize(file.getSize());
-        sf.setStorageKey(storageKey);
+        setStoredFile(sf, file, storageKey);
         sf.setUploadedAt(LocalDateTime.now());
         sf.setExpiresAt(LocalDateTime.now().plusHours(expiryHours));
         return repository.save(sf);
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public void replace(String token, MultipartFile file) throws IOException {
+        validateFile(file);
+        SharedFile share = requireActive(repository.findByTokenForUpdate(token)
+                .orElseThrow(() -> new ShareNotFoundException(token)));
+        String previousKey = share.getStorageKey();
+        String replacementKey = UUID.randomUUID().toString();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_COMMITTED) deleteUnusedObject(previousKey);
+                if (status == STATUS_ROLLED_BACK) deleteUnusedObject(replacementKey);
+            }
+        });
+
+        storage.store(replacementKey, file.getBytes(), file.getContentType());
+        requireActive(share);
+        setStoredFile(share, file, replacementKey);
+    }
+
+    private void deleteUnusedObject(String key) {
+        try {
+            storage.delete(key);
+        } catch (IOException e) {
+            log.warn("Could not remove superseded or incomplete storage object {}", key, e);
+        }
+    }
+
+    private static void validateFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new InvalidRequestException("Please choose a file to upload.");
+        }
+    }
+
+    private void setStoredFile(SharedFile share, MultipartFile file, String storageKey) {
+        share.setOriginalName(cleanName(file.getOriginalFilename()));
+        share.setContentType(file.getContentType());
+        share.setFileSize(file.getSize());
+        share.setStorageKey(storageKey);
     }
 
     /** Returns the file details if the link exists and has not expired. */

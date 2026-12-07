@@ -2,6 +2,7 @@ let csrf;
 let filesPage = 0;
 let historyPage = 0;
 let historyFile;
+let editingFile;
 let filesRequest = 0;
 let historyRequest = 0;
 
@@ -50,6 +51,7 @@ function updateCountdowns() {
     const remaining = Date.parse(cell.dataset.expires) - Date.now();
     cell.textContent = remaining <= 0 ? 'Expired' : timeLeft(remaining);
     cell.classList.toggle('expired', remaining <= 0);
+    cell.closest('tr').querySelector('[data-edit-file]').disabled = remaining <= 0;
   });
 }
 
@@ -69,7 +71,9 @@ function fileRow(file) {
   const actions = element('td');
   const controls = element('div', undefined, 'actions');
   const remove = button('Delete', () => deleteFile(file, remove), 'danger');
-  controls.append(button('History', () => openHistory(file)), remove);
+  const edit = button('Edit', () => openEditor(file));
+  edit.dataset.editFile = '';
+  controls.append(edit, button('History', () => openHistory(file)), remove);
   actions.append(controls);
 
   row.append(name, element('td', formatSize(file.size)),
@@ -116,6 +120,55 @@ async function deleteFile(file, control) {
     showStatus(error.message, true);
   } finally {
     control.disabled = false;
+  }
+}
+
+function openEditor(file) {
+  editingFile = file;
+  $('editForm').reset();
+  $('editName').textContent = file.name;
+  showEditStatus('');
+  $('editDialog').showModal();
+}
+
+function showEditStatus(message, error = false) {
+  const status = $('editStatus');
+  status.textContent = message;
+  status.classList.toggle('admin-error', error);
+  status.hidden = !message;
+}
+
+async function replaceFile(event) {
+  event.preventDefault();
+  const submit = $('submitEdit');
+  if (submit.disabled) return;
+  const input = $('editFile');
+  const replacement = input.files[0];
+  if (!replacement?.size) {
+    showEditStatus('Choose a non-empty file.', true);
+    return;
+  }
+  if (replacement.size > 50 * 1024 * 1024) {
+    showEditStatus('Maximum file size is 50 MB.', true);
+    return;
+  }
+  const body = new FormData(event.currentTarget);
+  const path = '/admin/files/' + encodeURIComponent(editingFile.token) + '/replace';
+  submit.disabled = input.disabled = $('cancelEdit').disabled = true;
+  showEditStatus('Uploading replacement…');
+  try {
+    await adminRequest(path, {
+      method: 'POST',
+      headers: { [csrf.headerName]: csrf.token },
+      body
+    });
+    $('editDialog').close();
+    showStatus('Replaced with ' + replacement.name + '. The share link is unchanged.');
+    await loadFiles();
+  } catch (error) {
+    showEditStatus(error.message, true);
+  } finally {
+    submit.disabled = input.disabled = $('cancelEdit').disabled = false;
   }
 }
 
@@ -182,6 +235,11 @@ async function init() {
   $('historyPrev').addEventListener('click', () => loadHistory(historyPage - 1));
   $('historyNext').addEventListener('click', () => loadHistory(historyPage + 1));
   $('historyDialog').addEventListener('close', () => { historyRequest++; });
+  $('editForm').addEventListener('submit', replaceFile);
+  $('cancelEdit').addEventListener('click', () => $('editDialog').close());
+  $('editDialog').addEventListener('cancel', event => {
+    if ($('submitEdit').disabled) event.preventDefault();
+  });
   setInterval(updateCountdowns, 1000);
   loadFiles();
 }

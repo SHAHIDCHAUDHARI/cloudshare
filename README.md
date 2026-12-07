@@ -10,7 +10,7 @@ A cloud-based file sharing website built with Java Spring Boot. Upload any file,
 
 - Upload any file type (images, PDFs, videos, documents, archives) up to 50 MB
 - Unique 8-character share link for every upload
-- Branded link cards show the filename, size, and expiry in apps that read Open Graph metadata.
+- Link cards show the filename, size, and expiry in apps that read Open Graph metadata. PDFs up to 10 MB can show a thumbnail of the first page directly in the card.
 - The download page can preview JPEG, PNG, GIF, and the first page of PDFs up to 10 MB. Previewing leaves the download count unchanged.
 - Expiry options: 1 hour, 1 day, 3 days or 7 days
 - QR code for each link, with download and share options
@@ -111,7 +111,7 @@ Every push to the `main` branch triggers a new deployment on Render.
 
 ## Admin dashboard
 
-Open `/admin` to sign in. The dashboard shows the uploaded files, their size and type, the time until expiry, and the download count. Open **History** to see when downloads were requested and the anonymous browser ID used for each request. Counts from before tracking was added are preserved. Browsers can reset their ID by clearing cookies. Deleting a file removes its share link, stored content, and download history.
+Open `/admin` to sign in. The dashboard shows the uploaded files, their size and type, the time until expiry, and the download count. Use **Edit** to replace an active file while keeping its link, expiry, and download history. Open **History** to see when downloads were requested and the anonymous browser ID used for each request. Counts from before tracking was added are preserved. Browsers can reset their ID by clearing cookies. Deleting a file removes its share link, stored content, and download history.
 
 Set `ADMIN_USERNAME` and `ADMIN_PASSWORD_HASH` in the Render service environment or in your local shell before starting the app. For local development you can also put these properties in the Git-ignored `config/application-default.properties` file. Sign-in is disabled when either value is missing. To generate the hash, run the following in a terminal with Python 3 and enter the admin password when prompted. Copy the output into `ADMIN_PASSWORD_HASH`.
 
